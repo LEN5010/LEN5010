@@ -1,0 +1,107 @@
+name: Update profile cards
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/profile-cards.yml']
+  schedule:
+    - cron: '23 8 * * 1'
+permissions: {}
+concurrency:
+  group: profile-cards
+  cancel-in-progress: false
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Render stats-light
+        uses: stats-organization/github-readme-stats-action@d82657a0e215a28ec48bfc9b3987999a279f93be # v1
+        with:
+          card: stats
+          options: 'username=LEN5010&show_icons=true'
+          path: generated/stats-light.svg
+          token: ${{ github.token }}
+      - name: Render stats-dark
+        uses: stats-organization/github-readme-stats-action@d82657a0e215a28ec48bfc9b3987999a279f93be # v1
+        with:
+          card: stats
+          options: 'username=LEN5010&show_icons=true&theme=github_dark&border_color=30363d'
+          path: generated/stats-dark.svg
+          token: ${{ github.token }}
+      - name: Render languages-light
+        uses: stats-organization/github-readme-stats-action@d82657a0e215a28ec48bfc9b3987999a279f93be # v1
+        with:
+          card: top-langs
+          options: 'username=LEN5010&layout=compact'
+          path: generated/languages-light.svg
+          token: ${{ github.token }}
+      - name: Render languages-dark
+        uses: stats-organization/github-readme-stats-action@d82657a0e215a28ec48bfc9b3987999a279f93be # v1
+        with:
+          card: top-langs
+          options: 'username=LEN5010&layout=compact&theme=github_dark&border_color=30363d'
+          path: generated/languages-dark.svg
+          token: ${{ github.token }}
+      - name: Check that all four cards rendered
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          for name in ('stats-light', 'stats-dark', 'languages-light', 'languages-dark'):
+              raw = (Path('generated') / (name + '.svg')).read_bytes()
+              root = ET.fromstring(raw)
+              if root.tag.split('}')[-1] != 'svg' or len(raw) < 1000 or b'something went wrong' in raw.lower():
+                  raise SystemExit(f'Invalid card: {name}')
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: profile-cards
+          path: generated/*.svg
+          if-no-files-found: error
+          retention-days: 1
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: generate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: profile-cards
+          path: assets/profile-cards
+      - name: Switch README to local cards and publish
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from html import escape
+
+          readme = Path('README.md')
+          text = readme.read_text(encoding='utf-8')
+          root = 'https://github-readme-stats.vercel.app/api'
+          specs = (
+              ('', 'show_icons=true', 'stats'),
+              ('/top-langs/', 'layout=compact', 'languages'),
+          )
+          for endpoint, opts, name in specs:
+              url = f'{root}{endpoint}?username=LEN5010&{opts}'
+              for theme, old in (('dark', url + '&theme=github_dark&border_color=30363d'), ('light', url)):
+                  new = f'./assets/profile-cards/{name}-{theme}.svg'
+                  text = text.replace(escape(old, quote=False) + '"', new + '"').replace(old + '"', new + '"')
+          readme.write_text(text, encoding='utf-8')
+          PY
+          git add -- README.md assets/profile-cards/*.svg
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Refresh profile stats cards'
+          git push origin HEAD:main
