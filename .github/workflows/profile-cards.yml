@@ -20,34 +20,10 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - name: Render stats-light
-        uses: stats-organization/github-readme-stats-action@d82657a0e215a28ec48bfc9b3987999a279f93be # v1
-        with:
-          card: stats
-          options: 'username=LEN5010&show_icons=true'
-          path: generated/stats-light.svg
-          token: ${{ github.token }}
-      - name: Render stats-dark
-        uses: stats-organization/github-readme-stats-action@d82657a0e215a28ec48bfc9b3987999a279f93be # v1
-        with:
-          card: stats
-          options: 'username=LEN5010&show_icons=true&theme=github_dark&border_color=30363d'
-          path: generated/stats-dark.svg
-          token: ${{ github.token }}
-      - name: Render languages-light
-        uses: stats-organization/github-readme-stats-action@d82657a0e215a28ec48bfc9b3987999a279f93be # v1
-        with:
-          card: top-langs
-          options: 'username=LEN5010&layout=compact'
-          path: generated/languages-light.svg
-          token: ${{ github.token }}
-      - name: Render languages-dark
-        uses: stats-organization/github-readme-stats-action@d82657a0e215a28ec48bfc9b3987999a279f93be # v1
-        with:
-          card: top-langs
-          options: 'username=LEN5010&layout=compact&theme=github_dark&border_color=30363d'
-          path: generated/languages-dark.svg
-          token: ${{ github.token }}
+      - name: Render light and dark cards
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/profile_cards.py generated
       - name: Check that all four cards rendered
         run: |
           python3 - <<'PY'
